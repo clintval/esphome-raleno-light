@@ -1,0 +1,34 @@
+# The prebuilt firmware for the browser installer. It holds no secrets: Wi-Fi is set over USB, Home Assistant
+# sets the encryption key when it first connects, and updates only come over HTTPS.
+esphome:
+  name: raleno-light
+  friendly_name: Raleno Light
+  name_add_mac_suffix: true
+  build_path: build/raleno-light-factory
+
+packages:
+  light: !include light.yaml
+
+api:
+  encryption:
+
+provisioning:
+  timeout: 15min
+
+improv_serial:
+
+wifi:
+  ap: {}
+
+captive_portal:
+
+http_request:
+  verify_ssl: true
+
+ota:
+  - platform: http_request
+
+update:
+  - platform: http_request
+    name: Firmware
+    source: https://clintval.github.io/esphome-raleno-light/firmware/manifest.json

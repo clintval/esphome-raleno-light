@@ -1,0 +1,33 @@
+[workspace]
+authors = ["clintval"]
+channels = ["conda-forge"]
+name = "esphome-raleno-light"
+platforms = ["linux-64", "osx-64", "osx-arm64"]
+version = "0.1.0"
+
+[tasks]
+fmt = "ruff format"
+fmt-check = "ruff format --check"
+lint = "ruff check"
+wiring = { cmd = "python scripts/make_wiring.py docs/wiring.svg", description = "Draw the wiring guide" }
+compile = { cmd = "mkdir -p .build && printf 'wifi_ssid: \"ssid\"\\nwifi_password: \"password1\"\\nap_password: \"password1\"\\napi_encryption_key: \"MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=\"\\n' > .build/secrets.yaml && cp example/light.yaml .build/light.yaml && sed 's#light: github://clintval/esphome-raleno-light/example/light.yaml@main#light: !include light.yaml#' example/raleno-light.yaml > .build/raleno-light.yaml && esphome compile .build/raleno-light.yaml", description = "Compile the example firmware" }
+site = { cmd = "python scripts/make_site.py {{ version }} .build/site", args = [{ arg = "version", default = "0.1.0" }], description = "Compile the prebuilt firmware and build the browser installer" }
+
+[feature.render.tasks]
+renders = { cmd = "python scripts/render_harness.py docs", description = "Render the harness" }
+
+[feature.render.dependencies]
+python = "3.11.*"
+
+[feature.render.pypi-dependencies]
+bpy = "==4.5.4"
+
+[environments]
+render = { features = ["render"], no-default-feature = true }
+
+[dependencies]
+python = "3.12.*"
+ruff = ">=0.17.3,<0.18"
+
+[pypi-dependencies]
+esphome = "==2026.9.1"

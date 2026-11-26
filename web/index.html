@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raleno Light Installer</title>
+<meta name="description" content="Install the esphome-raleno-light firmware from your browser.">
+<script type="module" src="https://unpkg.com/esp-web-tools@10.4.0/dist/web/install-button.js?module"></script>
+<style>
+:root { --bg: #f7f6f3; --fg: #1f1d1a; --muted: #66615a; --card: #fff; --line: #e3dfd8; --accent: #a85d00; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151412; --fg: #ece9e4; --muted: #a39d94; --card: #1e1c19; --line: #322e29; --accent: #f0a340; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 17px/1.55 system-ui, sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 40px 16px 64px; }
+img { display: block; width: 100%; height: auto; }
+h1 { font-size: 2rem; line-height: 1.15; margin: 8px 0; }
+h2 { font-size: 1.1rem; margin: 32px 0 8px; }
+p, li { color: var(--fg); }
+.lead, .note { color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin: 24px 0; }
+button { font: inherit; font-weight: 600; color: #fff; background: #a85d00; border: 0; border-radius: 10px; padding: 12px 22px; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+a { color: var(--accent); }
+.warning { border-left: 4px solid #d08700; background: var(--card); border-radius: 8px; padding: 12px 16px; }
+.wiring { background: #fff; border-radius: 10px; padding: 8px; }
+</style>
+</head>
+<body>
+<main>
+<img src="harness.png" alt="3D render of the finished harness: an ESP32-C3 SuperMini wired to two transistors" width="2400" height="1100">
+<h1>Raleno Light Installer</h1>
+<p class="lead">Put the firmware on an ESP32-C3 SuperMini and join it to your Wi-Fi before it goes into the panel. It takes about two minutes.</p>
+
+<p class="warning"><strong>Do this before wiring the ESP into the panel.</strong> Once it is wired in, never plug USB into it: the USB 5 V would feed straight into the panel's battery line. Later updates come over Wi-Fi.</p>
+
+<div class="card">
+<esp-web-install-button manifest="firmware/manifest.json">
+<button type="button" slot="activate">Connect and install</button>
+<p slot="unsupported">This browser can't reach USB devices. Use Chrome or Edge on a computer.</p>
+<p slot="not-allowed">This page needs to be opened over HTTPS.</p>
+</esp-web-install-button>
+<p class="note" id="version"></p>
+</div>
+
+<h2>Steps</h2>
+<ol>
+<li>Plug the bare ESP32-C3 SuperMini into your computer with a USB-C data cable.</li>
+<li>Press the button above and choose the port, usually "USB JTAG/serial debug unit".</li>
+<li>Install, then enter your Wi-Fi name and password when asked.</li>
+<li>In Home Assistant, accept the discovered device within 15 minutes. Home Assistant sets its encryption key then; if you miss the window, unplug the board and plug it back in.</li>
+<li>Build the harness and wire it into the panel as the guide below lays out.</li>
+</ol>
+
+<h2>Wiring</h2>
+<img class="wiring" src="wiring.svg" alt="Wiring guide for the harness" width="1180" height="780">
+
+<h2>If it doesn't connect</h2>
+<p>Hold BOOT on the board while plugging it in, let go, and try again.</p>
+
+<h2>Good to know</h2>
+<ul>
+<li>The rocker still switches everything, and the knobs still set the panel's maximum. Home Assistant dims and mixes the color below that maximum.</li>
+<li>For the widest range from Home Assistant, leave the brightness knob at full and the color knob in the middle.</li>
+<li>Home Assistant offers new versions as an update, and installs them over Wi-Fi.</li>
+<li>To change Wi-Fi later, the board's fallback hotspot is the easiest route, since USB is off limits once it is installed.</li>
+</ul>
+<p><a href="https://github.com/clintval/esphome-raleno-light">Source and documentation</a></p>
+</main>
+<script>
+fetch("firmware/manifest.json")
+  .then((response) => response.json())
+  .then((manifest) => { document.getElementById("version").textContent = `Version ${manifest.version}`; })
+  .catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+# The panel hardware and its light entity. Pull this into your own config as a package; see raleno-light.yaml.
+substitutions:
+  version: "0.1.0"
+  warm_pin: GPIO5
+  cool_pin: GPIO6
+  # Lower one of these to balance the two LED colors if a mid color looks tinted.
+  warm_max_power: "100%"
+  cool_max_power: "100%"
+  # Move this if dimming flickers or bands on a phone camera.
+  pwm_frequency: 1000Hz
+
+esphome:
+  project:
+    name: clintval.esphome-raleno-light
+    version: ${version}
+
+esp32:
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+
+# Rebooting while Wi-Fi or Home Assistant is down would flash the LEDs, so wait it out instead.
+wifi:
+  reboot_timeout: 0s
+
+api:
+  reboot_timeout: 0s
+
+output:
+  - platform: ledc
+    id: warm_channel
+    pin: ${warm_pin}
+    frequency: ${pwm_frequency}
+    max_power: ${warm_max_power}
+  - platform: ledc
+    id: cool_channel
+    pin: ${cool_pin}
+    frequency: ${pwm_frequency}
+    max_power: ${cool_max_power}
+
+light:
+  - platform: cwww
+    id: panel
+    name: None
+    warm_white: warm_channel
+    cold_white: cool_channel
+    warm_white_color_temperature: 3200 K
+    cold_white_color_temperature: 5600 K
+    constant_brightness: true
+    # The rocker is the only thing that cuts power, so turning it on should always light the panel.
+    restore_mode: RESTORE_AND_ON
