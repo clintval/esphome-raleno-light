@@ -115,7 +115,8 @@ The knobs' traces run on the glued front of the main board, which is why the har
 ### Build
 
 <p align="center">
-  <img src="docs/harness-top.png" width="80%" alt="Top view of the finished harness">
+  <img src="docs/harness-top.png" width="49%" alt="Top view of the finished harness">
+  <img src="docs/harness-knob.png" width="49%" alt="Close-up of one knob: the read wire on the clipped middle pin, and the 100 kΩ, 1 µF and drive wire on the back">
 </p>
 
 1. Flash the ESP32-C3 SuperMini with the [browser installer](https://clintval.github.io/esphome-raleno-light/) and add it to Home Assistant.

@@ -19,7 +19,34 @@ SAMPLES = 112
 VIEWS = {
     "harness": (-110, 34, 2400, 1100, 0.94, 0.86),
     "harness-top": (-90, 89, 1800, 1150, 0.92, 0.88),
+    "harness-knob": (-138, 14, 1800, 1150, 0.9, 0.86),
 }
+# The close-up shows only the brightness knob's assembly, framed on this box (x, y ranges in mm).
+FOCUS = {"harness-knob": ((37.0, 67.0), (2.5, 27.0))}
+RESISTOR_SLEEVE = (
+    (-6.0, 0.36),
+    (-4.9, 0.38),
+    (-3.9, 0.78),
+    (-3.2, 1.24),
+    (3.2, 1.24),
+    (3.9, 0.78),
+    (4.9, 0.38),
+    (6.0, 0.36),
+)
+DIODE_SLEEVE = (
+    (-7.3, 0.9),
+    (-6.7, 0.9),
+    (-6.1, 0.46),
+    (-3.4, 0.43),
+    (-2.8, 1.48),
+    (2.8, 1.48),
+    (3.4, 0.43),
+    (6.1, 0.46),
+    (6.7, 0.9),
+    (7.3, 0.9),
+)
+SPLICE_SLEEVE = ((-2.6, 0.5), (-1.7, 0.66), (1.7, 0.66), (2.6, 0.5))
+MIRROR = -1
 
 PITCH = 2.54
 ROW = 7.62
@@ -87,8 +114,12 @@ MAT = {
     "satin": material("satin", (0.8, 0.81, 0.82), 1.0, 0.36),
     "contact": material("contact", (1.0, 0.76, 0.33), 1.0, 0.22),
     "band": material("band", (0.62, 0.63, 0.66), 0.2, 0.45),
-    "shrink": material("shrink", (0.96, 0.9, 0.78), roughness=0.14, transmission=1.0, ior=1.4),
+    "shrink": material("shrink", (0.93, 0.93, 0.9), roughness=0.6),
 }
+
+
+MAT["shrink"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.16
+MAT["shrink"].node_tree.nodes["Principled BSDF"].inputs["Specular IOR Level"].default_value = 0.25
 
 
 def link(obj):
@@ -256,17 +287,22 @@ def knob(name, origin):
     under, back = KNOB_LIFT, KNOB_LIFT + KNOB_BOARD_T
     box(f"{name}-board", (22.0, 16.0, KNOB_BOARD_T), (ox, oy, under + KNOB_BOARD_T / 2), MAT["pcb"], bevel=0.3)
     for x, y in ((6.0, -6.2), (8.54, -6.2), (6.0, 6.2), (8.54, 6.2), (-9.0, 6.4), (-9.0, -6.4), (-9.0, 3.86)):
-        plated(ox + x, oy + y, back)
+        plated(ox + x, oy + MIRROR * y, back)
     px = ox - 4.0
     base = under - 3.0
     for key, y in KNOB_PINS.items():
-        plated(px, oy + y, back, radius=1.15)
+        plated(px, oy + MIRROR * y, back, radius=1.15)
         if key == "wiper":
-            box(f"{name}-stub", (0.35, 0.9, 1.3), (px, oy + y, base + 0.65), MAT["tin"])
-            blob((px, oy + y, back + 0.1), 0.95)
+            box(f"{name}-stub", (0.35, 0.9, 1.3), (px, oy + MIRROR * y, base + 0.65), MAT["tin"])
+            blob((px, oy + MIRROR * y, back + 0.1), 0.95)
         else:
-            box(f"{name}-pin", (0.35, 0.9, back + 0.8 - base), (px, oy + y, (base + back + 0.8) / 2), MAT["tin"])
-            blob((px, oy + y, back + 0.1), 1.05)
+            box(
+                f"{name}-pin",
+                (0.35, 0.9, back + 0.8 - base),
+                (px, oy + MIRROR * y, (base + back + 0.8) / 2),
+                MAT["tin"],
+            )
+            blob((px, oy + MIRROR * y, back + 0.1), 1.05)
     box(f"{name}-base", (10.0, 9.8, 1.8), (ox + 0.5, oy, base - 0.9), MAT["black"], bevel=0.2)
     box(f"{name}-can", (9.6, 9.6, 4.2), (ox + 0.5, oy, base - 3.9), MAT["steel"], bevel=0.35)
     for side in (-1, 1):
@@ -274,10 +310,10 @@ def knob(name, origin):
         box(
             f"{name}-tab",
             (2.0, 0.3, back + 0.6 - tab_low),
-            (ox + 3.5, oy + side * 5.05, (tab_low + back + 0.6) / 2),
+            (ox + 3.5, oy + MIRROR * side * 5.05, (tab_low + back + 0.6) / 2),
             MAT["steel"],
         )
-        blob((ox + 3.5, oy + side * 5.05, back + 0.1), 1.1)
+        blob((ox + 3.5, oy + MIRROR * side * 5.05, back + 0.1), 1.1)
     shaft_top = base - 6.0
     cylinder(f"{name}-bushing", 3.7, 0.8, (ox + 0.5, oy, shaft_top - 0.4), MAT["steel"], vertices=48)
     cylinder(f"{name}-shaft", 3.0, 8.0, (ox + 0.5, oy, shaft_top - 4.8), MAT["steel"], vertices=64)
@@ -286,7 +322,7 @@ def knob(name, origin):
         ridge = box(
             f"{name}-knurl",
             (0.32, 0.32, 5.0),
-            (ox + 0.5 + 3.0 * math.cos(angle), oy + 3.0 * math.sin(angle), shaft_top - 6.2),
+            (ox + 0.5 + 3.0 * math.cos(angle), oy + MIRROR * 3.0 * math.sin(angle), shaft_top - 6.2),
             MAT["steel"],
         )
         ridge.rotation_euler = (0, 0, angle + math.pi / 4)
@@ -296,51 +332,61 @@ def knob(name, origin):
     wrap.rotation_euler = (0, 0, 0.12)
 
     rx = px - 2.5
-    resistor(f"{name}-r100k", (rx, oy + 3.45, back + 1.15), (0, 1, 0), PASSTHROUGH)
+    resistor(f"{name}-r100k", (rx, oy + MIRROR * 3.45, back + 1.15), (0, 1, 0), PASSTHROUGH)
     for points in (
         [
-            (px, oy + 0.15, back + 0.12),
-            (px - 1.3, oy - 0.2, back + 0.7),
-            (rx, oy - 0.4, back + 1.15),
-            (rx, oy + 0.3, back + 1.15),
+            (px, oy + MIRROR * 0.15, back + 0.12),
+            (px - 1.3, oy - MIRROR * 0.2, back + 0.7),
+            (rx, oy - MIRROR * 0.4, back + 1.15),
+            (rx, oy + MIRROR * 0.3, back + 1.15),
         ],
-        [(rx, oy + 6.6, back + 1.15), (rx, oy + 7.0, back + 0.9), (rx - 2.1, oy + 7.05, back + 0.75)],
+        [
+            (rx, oy + MIRROR * 6.6, back + 1.15),
+            (rx, oy + MIRROR * 7.0, back + 0.9),
+            (rx - 2.1, oy + MIRROR * 7.05, back + 0.75),
+        ],
     ):
         tube(f"{name}-r100k-lead", points, 0.3, MAT["tin"])
-    splice = cylinder(f"{name}-splice", 0.95, 5.0, (rx - 1.3, oy + 7.2, back + 0.97), MAT["shrink"], (1, 0, 0))
-    mod = splice.modifiers.new("bevel", "BEVEL")
-    mod.width, mod.segments = 0.4 * MM, 4
+    shrink(f"{name}-splice", (rx - 1.3, oy + MIRROR * 7.2, back + 0.72), (1, 0, 0), SPLICE_SLEEVE)
 
-    cx, cy = px - 3.3, oy - 3.1
+    cx, cy = px - 3.3, oy - MIRROR * 3.1
     cap = cylinder(f"{name}-cap", 1.9, 1.6, (cx, cy, back + 1.0), MAT["capblue"])
     mod = cap.modifiers.new("bevel", "BEVEL")
     mod.width, mod.segments = 0.6 * MM, 5
     for points in (
-        [(cx + 1.2, cy + 1.3, back + 0.7), (px - 0.8, oy - 0.7, back + 0.45), (px, oy - 0.25, back + 0.15)],
-        [(cx + 1.3, cy - 1.2, back + 0.7), (px - 0.9, oy - 4.6, back + 0.65), (px - 0.2, oy - 5.0, back + 0.7)],
+        [
+            (cx + 1.2, cy + MIRROR * 1.3, back + 0.7),
+            (px - 0.8, oy - MIRROR * 0.7, back + 0.45),
+            (px, oy - MIRROR * 0.25, back + 0.15),
+        ],
+        [
+            (cx + 1.3, cy - MIRROR * 1.2, back + 0.7),
+            (px - 0.9, oy - MIRROR * 4.6, back + 0.65),
+            (px - 0.2, oy - MIRROR * 5.0, back + 0.7),
+        ],
     ):
         tube(f"{name}-cap-lead", points, 0.25, MAT["tin"])
 
     edge = ox - 11.0
     drive = [
-        (edge - 2.5, oy + 0.3, back - 6.0),
-        (edge - 1.4, oy + 0.2, back + 1.6),
-        (edge + 0.5, oy + 0.1, back + 2.9),
+        (edge - 2.5, oy + MIRROR * 0.3, back - 6.0),
+        (edge - 1.4, oy + MIRROR * 0.2, back + 1.6),
+        (edge + 0.5, oy + MIRROR * 0.1, back + 2.9),
         (rx, oy, back + 3.3),
         (px - 0.9, oy, back + 1.4),
         (px - 0.15, oy, back + 0.25),
     ]
     read = [
-        (edge - 2.5, oy + 7.35, back - 6.0),
-        (edge - 1.4, oy + 7.35, back + 0.4),
-        (edge - 0.6, oy + 7.35, back + 0.9),
-        (edge + 0.8, oy + 7.35, back + 0.75),
-        (px - 1.2, oy + 7.35, back + 0.75),
-        (px - 0.9, oy + 9.1, back + 0.55),
-        (px - 0.9, oy + 9.45, under + 0.8),
-        (px - 0.9, oy + 9.2, under - 0.9),
-        (px - 0.9, oy + 7.0, under - 1.4),
-        (px - 0.9, oy + 1.5, under - 1.6),
+        (edge - 2.5, oy + MIRROR * 7.35, back - 6.0),
+        (edge - 1.4, oy + MIRROR * 7.35, back + 0.4),
+        (edge - 0.6, oy + MIRROR * 7.35, back + 0.9),
+        (edge + 0.8, oy + MIRROR * 7.35, back + 0.75),
+        (px - 1.2, oy + MIRROR * 7.35, back + 0.75),
+        (px - 0.9, oy + MIRROR * 9.1, back + 0.55),
+        (px - 0.9, oy + MIRROR * 9.45, under + 0.8),
+        (px - 0.9, oy + MIRROR * 9.2, under - 0.9),
+        (px - 0.9, oy + MIRROR * 7.0, under - 1.4),
+        (px - 0.9, oy + MIRROR * 1.5, under - 1.6),
         (px - 0.35, oy, base + 1.0),
     ]
     return {"drive": [Vector(p) for p in drive], "read": [Vector(p) for p in read]}
@@ -427,18 +473,48 @@ def power_with_diode(control, fraction):
     mod = body.modifiers.new("bevel", "BEVEL")
     mod.width, mod.segments = 0.5 * MM, 4
     cylinder("1n5819-band", 1.38, 1.0, center - direction * 1.75, MAT["band"], direction)
-    sleeve = cylinder("1n5819-shrink", 2.0, 15.0, center, MAT["shrink"], direction)
-    mod = sleeve.modifiers.new("bevel", "BEVEL")
-    mod.width, mod.segments = 0.8 * MM, 4
+    shrink("1n5819-shrink", center, direction, DIODE_SLEEVE)
+
+
+def shrink(name, center, direction, keys, segments=40, samples=60):
+    center, axis = Vector(center), Vector(direction).normalized()
+    side = axis.orthogonal().normalized()
+    up = axis.cross(side)
+    low, high = keys[0][0], keys[-1][0]
+    verts = []
+    for i in range(samples + 1):
+        t = low + (high - low) * i / samples
+        for (t0, r0), (t1, r1) in itertools.pairwise(keys):
+            if t0 <= t <= t1:
+                u = (t - t0) / (t1 - t0) if t1 > t0 else 0.0
+                radius = r0 + (r1 - r0) * u * u * (3 - 2 * u)
+                break
+        for k in range(segments):
+            angle = 2 * math.pi * k / segments
+            point = center + axis * t + (side * math.cos(angle) + up * math.sin(angle)) * radius
+            verts.append(tuple(point * MM))
+    faces = [
+        (
+            i * segments + k,
+            i * segments + (k + 1) % segments,
+            (i + 1) * segments + (k + 1) % segments,
+            (i + 1) * segments + k,
+        )
+        for i in range(samples)
+        for k in range(segments)
+    ]
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(MAT["shrink"])
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    return link(bpy.data.objects.new(name, mesh))
 
 
 def sleeved(path, fraction, name, bands):
     center, direction = along(path, fraction)
-    center = Vector((center.x, center.y, max(center.z, 1.8)))
     resistor(name, center, direction, bands)
-    sleeve = cylinder(f"{name}-shrink", 1.75, 15.0, center, MAT["shrink"], direction)
-    mod = sleeve.modifiers.new("bevel", "BEVEL")
-    mod.width, mod.segments = 0.8 * MM, 4
+    shrink(f"{name}-shrink", center, direction, RESISTOR_SLEEVE)
 
 
 LINES = (
@@ -514,7 +590,7 @@ def scene_parts():
         px, py = PAD[pad]
         side = 1 if py > 0 else -1
         route = [(x if x < 10 else 10 + (x - 10) * SQUEEZE, y, z) for x, y, z in route]
-        route = [point for point in route if point[0] < 36]
+        route = [(x, y, max(z, 1.45)) for x, y, z in route if x < 36]
         approach = knobs[target]["drive" if bands is DRIVE else "read"]
         control = [(px, py, BOARD_T + 0.35), (px, py + side * 2.5, 1.3), *route, *approach]
         mat = MAT["orange"] if bands is DRIVE else MAT["teal"]
@@ -597,17 +673,34 @@ scene.camera = camera
 
 depsgraph = bpy.context.evaluated_depsgraph_get()
 cloud = sample_points(parts, depsgraph)
+
+
+def inside(point, box):
+    (x0, x1), (y0, y1) = box
+    return x0 * MM <= point.x <= x1 * MM and y0 * MM <= point.y <= y1 * MM
+
+
 for view in sys.argv[2:] or VIEWS:
     azimuth, elevation, width, height, fill_w, fill_h = VIEWS[view]
     scene.render.resolution_x, scene.render.resolution_y = width, height
+    focus = FOCUS.get(view)
+    points, target = cloud, CENTER
+    for obj in parts:
+        centre = obj.matrix_world @ (sum((Vector(c) for c in obj.bound_box), Vector()) / 8)
+        obj.hide_render = bool(focus) and not (
+            obj.name in ("drive-brightness", "read-brightness") or inside(centre, focus)
+        )
+    if focus:
+        points = [p for p in cloud if inside(p, focus)]
+        target = sum(points, Vector()) / len(points)
     a, e = math.radians(azimuth), math.radians(elevation)
     direction = Vector((math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)))
     camera.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
-    camera.location = CENTER + direction * 0.6
+    camera.location = target + direction * 0.6
     lens.lens, lens.shift_x, lens.shift_y = 60, 0.0, 0.0
     for _ in range(4):
         bpy.context.view_layer.update()
-        projected = [world_to_camera_view(scene, camera, p) for p in cloud]
+        projected = [world_to_camera_view(scene, camera, p) for p in points]
         (left, right), (low, high) = ((min(axis), max(axis)) for axis in zip(*((q.x, q.y) for q in projected)))
         lens.shift_x += (left + right) / 2 - 0.5
         lens.shift_y += ((low + high) / 2 - 0.5) * height / width
