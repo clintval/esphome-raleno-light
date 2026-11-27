@@ -29,11 +29,11 @@ a { color: var(--accent); }
 </head>
 <body>
 <main>
-<img src="harness.png" alt="3D render of the finished harness: an ESP32-C3 SuperMini wired to two transistors" width="2400" height="1100">
+<img src="harness.png" alt="3D render of the finished harness: an ESP32-C3 SuperMini wired to the panel's two knobs" width="2400" height="1100">
 <h1>Raleno Light Installer</h1>
 <p class="lead">Put the firmware on an ESP32-C3 SuperMini and join it to your Wi-Fi before it goes into the panel. It takes about two minutes.</p>
 
-<p class="warning"><strong>Do this before wiring the ESP into the panel.</strong> Once it is wired in, never plug USB into it: the USB 5 V would feed straight into the panel's battery line. Later updates come over Wi-Fi.</p>
+<p class="warning"><strong>Easiest before wiring the ESP into the panel.</strong> Once it is wired in, plug USB into it only if the 1N5819 diode is in its power wire, and keep the rocker on; without the diode, USB's 5 V feeds straight into the panel's battery. Later updates come over Wi-Fi.</p>
 
 <div class="card">
 <esp-web-install-button manifest="firmware/manifest.json">
@@ -54,17 +54,17 @@ a { color: var(--accent); }
 </ol>
 
 <h2>Wiring</h2>
-<img class="wiring" src="wiring.svg" alt="Wiring guide for the harness" width="1180" height="780">
+<img class="wiring" src="wiring.svg" alt="Wiring guide for the harness" width="1180" height="840">
 
 <h2>If it doesn't connect</h2>
 <p>Hold BOOT on the board while plugging it in, let go, and try again.</p>
 
 <h2>Good to know</h2>
 <ul>
-<li>The rocker still switches everything, and the knobs still set the panel's maximum. Home Assistant dims and mixes the color below that maximum.</li>
-<li>For the widest range from Home Assistant, leave the brightness knob at full and the color knob in the middle.</li>
+<li>The rocker still switches everything. Turning it on always lights the panel at its last brightness and color.</li>
+<li>The knobs keep working: turning one takes over from Home Assistant, and Home Assistant updates to match.</li>
 <li>Home Assistant offers new versions as an update, and installs them over Wi-Fi.</li>
-<li>To change Wi-Fi later, the board's fallback hotspot is the easiest route, since USB is off limits once it is installed.</li>
+<li>To change Wi-Fi later, join the board's fallback hotspot, or come back here over USB with the rocker on.</li>
 </ul>
 <p><a href="https://github.com/clintval/esphome-raleno-light">Source and documentation</a></p>
 </main>

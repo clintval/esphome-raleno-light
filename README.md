@@ -7,16 +7,17 @@
 Control a Raleno LED panel light from Home Assistant with an ESP32-C3 and ESPHome, while its rocker and knobs keep working.
 
 <p align="center">
-  <img src="docs/harness.png" width="100%" alt="3D render of the finished harness: an ESP32-C3 SuperMini wired to two transistors in heat shrink">
+  <img src="docs/harness.png" width="100%" alt="3D render of the finished harness: an ESP32-C3 SuperMini wired to the panel's two knobs">
 </p>
 
 ## Introduction
 
 The Raleno PLV-S116 is a battery-powered, bi-color LED soft light with a power rocker, a brightness knob and a color knob.
-This project adds a small harness inside it: an ESP32-C3 SuperMini and one transistor in each LED color's wire, with no circuit board to design or order.
-Home Assistant then turns the panel on and off, dims it and sets its color temperature from 3200 to 5600 K.
+This project puts an ESP32-C3 SuperMini between each knob and the panel's own controller, using a handful of resistors and no circuit board to design or order.
+Home Assistant then gets the panel's full range: on and off, brightness, and color temperature from 3200 to 5600 K.
+The knobs still work, and turning one takes over from Home Assistant.
 
-To check your panel, open its back and look for `SL-116AI MAIN` on the main board, `SL-116A` on the LED strips, and three wire pads labeled `+V`, `-A` and `-B` where the strips connect.
+To check your panel, open its back and look for `SL-116AI MAIN` on the main board and two knobs with three pins each, where the outer pins read about 2.8 V and 0 V with the panel on.
 
 | Panel | Boards | Status |
 | --- | --- | --- |
@@ -29,7 +30,7 @@ If your panel works, please open an issue or pull request to add it.
 
 ## Quick Start
 
-Flash the ESP32-C3 SuperMini **before** wiring it into the panel. Open the [browser installer](https://clintval.github.io/esphome-raleno-light/) in Chrome or Edge, plug in the bare board and follow the steps. It goes live with the first release.
+Flash the ESP32-C3 SuperMini **before** wiring it into the panel. Open the [browser installer](https://clintval.github.io/esphome-raleno-light/) in Chrome or Edge, plug in the bare board and follow the steps.
 The prebuilt firmware holds no secrets: Wi-Fi is set over USB, Home Assistant sets the encryption key within 15 minutes of power-up, and updates only come over HTTPS from this repository's releases.
 
 To build your own firmware instead, pull in the panel package:
@@ -62,7 +63,7 @@ A complete config is in [`example/raleno-light.yaml`](example/raleno-light.yaml)
 For two or more panels, give each its own `name` and `friendly_name`.
 
 > [!CAUTION]
-> Once the ESP is wired into the panel, never plug USB into it. The USB 5 V would feed straight into the panel's battery line. Update it over Wi-Fi instead.
+> The 1N5819 diode in the ESP's power wire is what makes its USB-C safe to plug in once it's installed: without it, USB's 5 V feeds straight into the panel's battery. Keep the rocker on while USB is connected. Routine updates come over Wi-Fi.
 
 ## Entities
 
@@ -70,12 +71,18 @@ For two or more panels, give each its own `name` and `friendly_name`.
 | --- | --- |
 | `light` | On and off, brightness, and color temperature from 3200 K (warm) to 5600 K (cool) |
 
-Turning the rocker on always lights the panel, at its last brightness and color, so the rocker works like an ordinary light switch even without Wi-Fi.
+Turning a knob updates the light in Home Assistant, and turning the rocker on always lights the panel at its last brightness and color.
 
 ## How It Works
 
-The panel's own controller reads the two knobs, boosts the battery to about 6.7 V on the `+V` pad, and sets the current through each LED color by how hard it pulls that color's return wire to ground at `-A` (warm) or `-B` (cool).
-The harness puts an AO3400A transistor in each return wire. The ESP switches them rapidly (PWM, 1 kHz by default) to dim each color, and switches them off to turn the light off.
+The panel's controller reads each knob as a voltage: the outer pins carry a 2.82 V reference and ground, and the middle pin (the wiper) sweeps between them.
+Near 0 V the brightness knob turns the LEDs off, and the color knob runs from warmest at 0 V to coolest at 2.82 V.
+
+The harness lifts each knob's middle pin out of the board, so the ESP sits in between:
+
+- The ESP reads the knob through 20 kΩ over 100 kΩ, which keeps its input under 2.45 V.
+- It drives the controller's input through 1 kΩ into a 1 µF capacitor, which smooths its PWM into a steady voltage, and never asks for more than the 2.82 V reference.
+- A 100 kΩ resistor also joins the knob to the controller's input. The ESP's 1 kΩ overpowers it, and the firmware corrects for the small pull that remains.
 
 <p align="center">
   <img src="docs/wiring.svg" width="100%" alt="Wiring guide for the harness">
@@ -83,25 +90,12 @@ The harness puts an AO3400A transistor in each return wire. The ESP switches the
 
 | What happens | Result |
 | --- | --- |
-| Rocker off | The panel and the ESP both lose power, as they did before |
-| Rocker on, ESP booting, crashed or missing | 10 kΩ pull-ups hold both transistors on, so the panel works as stock |
-| Home Assistant sets brightness or color | The ESP dims each color below what the knobs allow |
-| Home Assistant turns the light off | Both transistors switch off; the panel stays powered and the ESP stays online |
-| Wi-Fi or Home Assistant goes down | The light holds its state and the knobs keep working; the ESP waits rather than rebooting, so the LEDs never flash. Turn the rocker off and on to get light back if it was off |
-
-### What Home Assistant can and can't do
-
-A transistor in series can only take light away, so the knobs still set the ceiling:
-
-| Control | Behavior with the harness |
-| --- | --- |
-| Rocker | Unchanged. Off cuts the ESP too, so Home Assistant can't turn the panel on from a switched-off rocker, and the light reads as unavailable |
-| Brightness knob | Sets the maximum. Home Assistant's 100% means "as bright as the knob allows" |
-| Color knob | Sets each color's maximum. With the knob fully warm, the cool LEDs are already off, so Home Assistant can't make the light cooler |
-| Home Assistant | Can't make the panel brighter than the knobs, and doesn't know where the knobs are |
-
-For the widest range from Home Assistant, leave the brightness knob at full and the color knob in the middle.
-Pure warm or pure cool from Home Assistant is then dimmer than the knob turned fully to that end, because each color only runs at its middle-setting current.
+| Home Assistant sets brightness or color | The controller sees that knob position, so the full range is available |
+| Home Assistant turns the light off | Brightness goes to the knob's own off zone; the ESP stays online |
+| A knob is turned | The light follows it, and Home Assistant updates |
+| ESP booting, crashed or missing | Each knob reaches the controller through its 100 kΩ, so the panel works as stock |
+| Wi-Fi or Home Assistant goes down | The light holds its state and the knobs keep working; the ESP waits rather than rebooting |
+| Rocker off | The panel and the ESP both lose power, so Home Assistant can't turn it on until the rocker does |
 
 ## Hardware
 
@@ -109,15 +103,14 @@ Pure warm or pure cool from Home Assistant is then dimmer than the knob turned f
 
 Measured against the panel's ground (the yellow wire's pad by the rocker) with the rocker on:
 
-| Knobs | `-A` | `-B` | `+V` |
-| --- | --- | --- | --- |
-| Full brightness, full warm | 0.39 V | 1.87 V | 6.69 V |
-| Full brightness, full cool | 1.53 V | 0.45 V | 6.42 V |
-| Half brightness, middle color | 0.97 V | 0.66 V | |
+| Point | Reading |
+| --- | --- |
+| Knob outer pins, seen from the back | 2.82 V (left) and 0 V (right) |
+| Knob middle pin | 0 to 2.82 V, rising with the knob |
+| Rocker's black lug | About 4.1 V, the battery after the switch |
+| `+V` pad, where the LED strips connect | 6.4 to 6.7 V, boosted |
 
-A lit channel sits at about 0.4 V, so the ESP's 3.3 V gives each transistor about 2.9 V of gate drive.
-The rocker's black lug reads about 4.1 V (the battery, after the switch), and the brightness knob's wiper sweeps 0 to 2.82 V.
-The knobs' own wiring runs on the glued front of the main board, which is why the harness works on the LED wires instead.
+The knobs' traces run on the glued front of the main board, which is why the harness works at the knobs' pins instead of cutting traces.
 
 ### Build
 
@@ -126,37 +119,41 @@ The knobs' own wiring runs on the glued front of the main board, which is why th
 </p>
 
 1. Flash the ESP32-C3 SuperMini with the [browser installer](https://clintval.github.io/esphome-raleno-light/) and add it to Home Assistant.
-2. At the ESP, solder a 10 kΩ resistor from `3V3` to `GPIO5` and another from `3V3` to `GPIO6`. Add a 100 Ω resistor in series on a thin gate wire from each GPIO, under heat shrink.
-3. Solder each AO3400A to a SOT-23 adapter board, where pad 1 is the gate, pad 2 the source and pad 3 the drain.
-4. With the rocker off, desolder the white wire from `-A` and the black wire from `-B`.
-5. Wire transistor A: drain to the white wire, source to `-A`, gate to the `GPIO5` wire. Wire transistor B the same way with the black wire, `-B` and `GPIO6`. Use 26 AWG or thicker for the drain and source wires; they carry up to about 1.5 A.
-6. Power the ESP from the rocker's black lug to `5V`, and the yellow wire's ground pad to `GND`. Never use the `+V` pad.
-7. Cover each transistor in heat shrink, wrap the ESP in Kapton tape, and tape the wires down so no joint takes strain. Keep the ESP's antenna end away from the metal plate over the battery.
-8. Turn the rocker on. The light should come on, then follow Home Assistant.
+2. With the rocker off, desolder one knob's three pins and two mounting tabs with wick or a solder sucker, and lift it out.
+3. Clip the knob's middle pin short. Solder a thin read wire and one lead of a 100 kΩ resistor to the stub, and cover the joint in Kapton.
+4. Refit the knob a few millimeters high and solder only its outer pins and mounting tabs. Feed the 100 kΩ's other lead into the empty middle hole.
+5. On the back, solder the 100 kΩ lead, a thin drive wire and a 1 µF capacitor into the middle hole, with the capacitor's other lead on the knob's right (ground) pin.
+6. Repeat for the other knob.
+7. At the ESP, solder a 100 kΩ resistor from `GPIO0` to `GND` and another from `GPIO1` to `GND`. Join the brightness read wire to `GPIO0` and the color read wire to `GPIO1`, each through 20 kΩ. Join the brightness drive wire to `GPIO5` and the color drive wire to `GPIO6`, each through 1 kΩ. Cover the inline resistors in heat shrink.
+8. Power the ESP from the rocker's black lug to `5V` through a 1N5819 diode, band toward the ESP, and the yellow wire's ground pad to `GND`. Never use the `+V` pad.
+9. Wrap the ESP in Kapton and tape the wires down so no joint takes strain. Keep the ESP's antenna end away from the metal plate over the battery.
+10. Turn the rocker on. The light should come on, follow Home Assistant, and follow either knob when it turns.
+
+To undo the harness, jumper each knob's stub back into its middle hole.
 
 ### Bill of Materials
 
 | Qty | Part | Where to order |
 | --- | --- | --- |
 | 1 | ESP32-C3 SuperMini | [Amazon](https://www.amazon.com/s?k=ESP32-C3+SuperMini) |
-| 2 | AO3400A N-channel MOSFET, SOT-23 (marked `A09T`) | [Amazon](https://www.amazon.com/s?k=AO3400A+SOT-23) |
-| 2 | SOT-23 to SIP3 adapter board (optional, easier than soldering to the bare legs) | [Amazon](https://www.amazon.com/s?k=SOT23-3+to+DIP+SIP3+adapter) |
-| 2 | 10 kΩ resistor, 1/4 W | Any |
-| 2 | 100 Ω resistor, 1/4 W | Any |
-| 1 | 30 AWG wire-wrap (Kynar) wire, for the gate wires | [Amazon](https://www.amazon.com/s?k=30+AWG+kynar+wire+wrap) |
-| 1 | 22 to 26 AWG stranded hookup wire, for power and the LED wires | Any |
+| 4 | 100 kΩ resistor, 1/4 W | Any |
+| 2 | 20 kΩ resistor, 1/4 W | Any |
+| 2 | 1 kΩ resistor, 1/4 W | Any |
+| 2 | 1 µF ceramic capacitor (1 to 4.7 µF works) | Any |
+| 1 | 1N5819 Schottky diode | Any |
+| 1 | 30 AWG wire-wrap (Kynar) wire, for the four knob wires | [Amazon](https://www.amazon.com/s?k=30+AWG+kynar+wire+wrap) |
+| 1 | 22 to 26 AWG stranded hookup wire, for power | Any |
 | 1 | Heat shrink and Kapton tape | Any |
 
 ### Calibration
 
-The two LED colors aren't matched exactly. If a middle color looks tinted, lower `warm_max_power` or `cool_max_power` in your config:
+Set these in your config's `substitutions` if your panel differs:
 
-```yaml
-substitutions:
-  cool_max_power: "85%"
-```
-
-If dimming flickers or bands on a phone camera, the ESP's PWM is beating against the panel's own regulation; try another `pwm_frequency`, such as `500Hz` or `4000Hz`.
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `off_zone` | `0.15` | The brightness knob's voltage where the LEDs first light. Measure it at the knob's middle pin; Home Assistant's 1% sits just above it |
+| `reference` | `2.82` | The voltage on the knob's left outer pin |
+| `knob_threshold` | `0.10` | How far a knob must move, in volts, before it takes over from Home Assistant |
 
 ## Development and Testing
 

@@ -1,13 +1,23 @@
 # The panel hardware and its light entity. Pull this into your own config as a package; see raleno-light.yaml.
+#
+# The ESP sits between each knob and the panel's controller: it reads the knob, and drives the controller's input
+# through 1k into a 1 uF capacitor. A 100k resistor from the knob to the same input lets the knob through on its own
+# whenever the ESP is booting or stopped, so the panel then works as stock.
 substitutions:
-  version: "0.1.0"
-  warm_pin: GPIO5
-  cool_pin: GPIO6
-  # Lower one of these to balance the two LED colors if a mid color looks tinted.
-  warm_max_power: "100%"
-  cool_max_power: "100%"
-  # Move this if dimming flickers or bands on a phone camera.
-  pwm_frequency: 1000Hz
+  version: "0.2.0"
+  brightness_knob_pin: GPIO0
+  color_knob_pin: GPIO1
+  brightness_drive_pin: GPIO5
+  color_drive_pin: GPIO6
+  # The controller's knob reference, measured at the knob's outer pin.
+  reference: "2.82"
+  # The knob voltage below which the panel turns its LEDs off; Home Assistant's 1% sits just above it.
+  off_zone: "0.15"
+  # Each knob is read through 20k over 100k, which keeps the ESP's input under 2.45 V.
+  knob_scale: "1.2"
+  # How far a knob must move, in volts, before it takes over from Home Assistant.
+  knob_threshold: "0.10"
+  pwm_frequency: 40000Hz
 
 esphome:
   project:
@@ -21,33 +31,113 @@ esp32:
 
 logger:
 
-# Rebooting while Wi-Fi or Home Assistant is down would flash the LEDs, so wait it out instead.
+# Rebooting while Wi-Fi or Home Assistant is down would blink the panel, so wait it out instead.
 wifi:
   reboot_timeout: 0s
 
 api:
   reboot_timeout: 0s
 
+globals:
+  - id: brightness_knob_last
+    type: float
+    initial_value: "-1"
+  - id: color_knob_last
+    type: float
+    initial_value: "-1"
+
+sensor:
+  - platform: adc
+    id: brightness_knob
+    pin: ${brightness_knob_pin}
+    attenuation: 12db
+    update_interval: 50ms
+    internal: true
+    filters:
+      - multiply: ${knob_scale}
+      - sliding_window_moving_average:
+          window_size: 4
+          send_every: 1
+    on_value:
+      - lambda: |-
+          if (id(brightness_knob_last) < 0) {
+            id(brightness_knob_last) = x;
+            return;
+          }
+          if (fabsf(x - id(brightness_knob_last)) < ${knob_threshold}f) return;
+          id(brightness_knob_last) = x;
+          if (x < ${off_zone}f) {
+            auto call = id(panel).turn_off();
+            call.set_transition_length(0);
+            call.perform();
+            return;
+          }
+          auto call = id(panel).turn_on();
+          call.set_brightness(clamp((x - ${off_zone}f) / (${reference}f - ${off_zone}f), 0.01f, 1.0f));
+          call.set_transition_length(0);
+          call.perform();
+  - platform: adc
+    id: color_knob
+    pin: ${color_knob_pin}
+    attenuation: 12db
+    update_interval: 50ms
+    internal: true
+    filters:
+      - multiply: ${knob_scale}
+      - sliding_window_moving_average:
+          window_size: 4
+          send_every: 1
+    on_value:
+      - lambda: |-
+          if (id(color_knob_last) < 0) {
+            id(color_knob_last) = x;
+            return;
+          }
+          if (fabsf(x - id(color_knob_last)) < ${knob_threshold}f) return;
+          id(color_knob_last) = x;
+          float warmth = clamp(1.0f - x / ${reference}f, 0.0f, 1.0f);
+          auto call = id(panel).make_call();
+          call.set_color_temperature(178.57f + warmth * (312.5f - 178.57f));
+          call.set_transition_length(0);
+          call.perform();
+
 output:
   - platform: ledc
-    id: warm_channel
-    pin: ${warm_pin}
+    id: brightness_pwm
+    pin: ${brightness_drive_pin}
     frequency: ${pwm_frequency}
-    max_power: ${warm_max_power}
   - platform: ledc
-    id: cool_channel
-    pin: ${cool_pin}
+    id: color_pwm
+    pin: ${color_drive_pin}
     frequency: ${pwm_frequency}
-    max_power: ${cool_max_power}
+  # Each drive solves for the ESP voltage that puts the controller's input on target, given the knob's pull through
+  # 100k against the ESP's 1k, and never asks for more than the controller's reference.
+  - platform: template
+    id: brightness_level
+    type: float
+    write_action:
+      - lambda: |-
+          float target = state <= 0.0f ? 0.0f : ${off_zone}f + state * (${reference}f - ${off_zone}f);
+          float knob = isnan(id(brightness_knob).state) ? target : id(brightness_knob).state;
+          id(brightness_pwm).set_level(clamp((101.0f * target - knob) / 100.0f, 0.0f, ${reference}f) / 3.3f);
+  - platform: template
+    id: color_level
+    type: float
+    write_action:
+      - lambda: |-
+          float target = (1.0f - state) * ${reference}f;
+          float knob = isnan(id(color_knob).state) ? target : id(color_knob).state;
+          id(color_pwm).set_level(clamp((101.0f * target - knob) / 100.0f, 0.0f, ${reference}f) / 3.3f);
 
 light:
-  - platform: cwww
+  - platform: color_temperature
     id: panel
     name: None
-    warm_white: warm_channel
-    cold_white: cool_channel
-    warm_white_color_temperature: 3200 K
+    brightness: brightness_level
+    color_temperature: color_level
     cold_white_color_temperature: 5600 K
-    constant_brightness: true
+    warm_white_color_temperature: 3200 K
+    # Home Assistant's percent matches the knob's travel.
+    gamma_correct: 1.0
     # The rocker is the only thing that cuts power, so turning it on should always light the panel.
     restore_mode: RESTORE_AND_ON

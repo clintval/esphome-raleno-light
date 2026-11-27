@@ -1,4 +1,4 @@
-"""Render the finished wiring harness with Blender's Cycles: an ESP32-C3 SuperMini, its pull-ups and two AO3400A lumps.
+"""Render the finished harness with Blender's Cycles: an ESP32-C3 SuperMini wired between two knobs and the panel.
 
 Run with: python scripts/render_harness.py OUT_DIR [VIEW...]
 """
@@ -17,7 +17,7 @@ MM = 0.001
 SAMPLES = 112
 # view: (azimuth, elevation, width, height, fill width, fill height)
 VIEWS = {
-    "harness": (-100, 40, 2400, 1100, 0.94, 0.86),
+    "harness": (-110, 34, 2400, 1100, 0.94, 0.86),
     "harness-top": (-90, 89, 1800, 1150, 0.92, 0.88),
 }
 
@@ -25,8 +25,16 @@ PITCH = 2.54
 ROW = 7.62
 BOARD_T = 1.0
 PIN_X = [-8.89 + i * PITCH for i in range(8)]
-PAD = {"5V": (PIN_X[0], -ROW), "GND": (PIN_X[1], -ROW), "3V3": (PIN_X[2], -ROW)}
+PAD = {"5V": (PIN_X[0], -ROW), "GND": (PIN_X[1], -ROW), "GPIO1": (PIN_X[6], -ROW), "GPIO0": (PIN_X[7], -ROW)}
 PAD |= {"GPIO5": (PIN_X[0], ROW), "GPIO6": (PIN_X[1], ROW)}
+KNOB_BOARD_T = 1.6
+KNOB_X = 54.0
+SQUEEZE = 0.78
+KNOB_PINS = {"ref": 5.0, "wiper": 0.0, "gnd": -5.0}
+PASSTHROUGH = ("brown", "black", "yellow", "gold")
+PULLDOWN = ("brown", "black", "yellow", "gold")
+DRIVE = ("brown", "black", "red", "gold")
+READ = ("red", "black", "orange", "gold")
 
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -73,6 +81,8 @@ MAT = {
     "pad": material("pad", (0.3, 0.29, 0.27), 1.0, 0.65),
     "leg": material("leg", (0.97, 0.97, 0.98), 1.0, 0.08),
     "clear": material("clear", (1.0, 1.0, 1.0), roughness=0.02, transmission=1.0, ior=1.06, coat=0.4),
+    "kapton": material("kapton", (1.0, 0.62, 0.05), roughness=0.18, transmission=0.35, ior=1.5, coat=0.5),
+    "capblue": material("capblue", (0.03, 0.13, 0.5), roughness=0.35, coat=0.4),
     "shrink": material("shrink", (0.96, 0.9, 0.78), roughness=0.14, transmission=1.0, ior=1.4),
 }
 
@@ -213,58 +223,148 @@ def c3_supermini():
     box("led", (1.0, 0.5, 0.35), (7.4, 4.6, BOARD_T + 0.18), MAT["ceramic"])
 
 
-def pullups():
+def arch(name, a, b, height, inward, bands):
+    a, b = Vector(a), Vector(b)
+    a_up, b_up = a + Vector((0, inward, height)), b + Vector((0, inward, height))
+    tube(
+        f"{name}-lead",
+        [a, a + Vector((0, inward * 0.3, height * 0.6)), a_up, b_up, b + Vector((0, inward * 0.3, height * 0.6)), b],
+        0.3,
+        MAT["tin"],
+    )
+    resistor(name, (a_up + b_up) / 2, b_up - a_up, bands)
+
+
+def pulldowns():
     top = BOARD_T + 0.1
-    for name, target, height, nudge in (("r-gpio6", "GPIO6", 5.7, 0.35), ("r-gpio5", "GPIO5", 8.2, -0.35)):
-        sx, sy = PAD["3V3"]
-        tx, ty = PAD[target]
-        a = Vector((sx + nudge, sy, top))
-        b = Vector((tx, ty, top))
-        a_up, b_up = a + Vector((0, 1.0, height)), b + Vector((0, -1.0, height))
-        tube(
-            f"{name}-lead",
-            [a, a + Vector((0, 0.3, height * 0.6)), a_up, b_up, b + Vector((0, -0.3, height * 0.6)), b],
-            0.3,
-            MAT["tin"],
-        )
-        resistor(name, (a_up + b_up) / 2, b_up - a_up, ("brown", "black", "orange", "gold"))
-        blob(b, 1.0)
-    blob(Vector((*PAD["3V3"], BOARD_T + 0.1)), 1.1)
+    gnd = Vector((*PAD["GND"], top))
+    for name, target, height, inward in (("r-gpio1", "GPIO1", 2.6, 1.1), ("r-gpio0", "GPIO0", 5.0, 2.6)):
+        target = Vector((*PAD[target], top))
+        arch(name, gnd + Vector((0.3 if inward > 2 else -0.3, 0, 0)), target, height, inward, PULLDOWN)
+        blob(target, 1.0)
+    blob(gnd, 1.15)
 
 
-def lump(name, origin, led_mat, gate_path_end):
+def plated(x, y, z, radius=1.1, hole=0.5):
+    cylinder("pad", radius, 0.06, (x, y, z + 0.03), MAT["tin"], vertices=28)
+    cylinder("hole", hole, 0.08, (x, y, z + 0.035), MAT["hole"], vertices=20)
+
+
+def knob(name, origin):
     ox, oy = origin
-    z0 = 0.55
-    box(f"{name}-board", (10.0, 7.0, 0.8), (ox, oy, z0 + 0.4), MAT["green"], bevel=0.2)
-    holes = {"G": 2.54, "D": 0.0, "S": -2.54}
-    for y in holes.values():
-        cylinder(f"{name}-pad", 0.8, 0.06, (ox + 3.6, oy + y, z0 + 0.83), MAT["tin"], vertices=24)
-    top = z0 + 0.8
-    for x, y in ((-2.6, 0.95), (-2.6, -0.95), (-0.2, 0.0)):
-        box(f"{name}-fp", (1.1, 0.9, 0.05), (ox + x, oy + y, top + 0.025), MAT["pad"])
-    body_z = top + 0.12 + 0.5
-    box(f"{name}-ao3400a", (1.3, 2.9, 1.0), (ox - 1.4, oy, body_z), MAT["package"], bevel=0.08)
-    for edge, side, y in ((-2.05, -1, 0.95), (-2.05, -1, -0.95), (-0.75, 1, 0.0)):
-        foot_x = edge + side * 0.42
-        box(f"{name}-leg-foot", (0.5, 0.42, 0.13), (ox + foot_x, oy + y, top + 0.115), MAT["leg"])
-        box(f"{name}-leg-knee", (0.22, 0.42, 0.13), (ox + edge + side * 0.11, oy + y, body_z), MAT["leg"])
-        box(f"{name}-leg-rise", (0.13, 0.42, 0.55), (ox + edge + side * 0.2, oy + y, top + 0.4), MAT["leg"])
-        blob((ox + foot_x + side * 0.22, oy + y, top + 0.08), 0.28, MAT["tin"])
-    for y in holes.values():
-        blob((ox + 3.6, oy + y, z0 + 0.9), 0.95)
-    box(f"{name}-shrink", (15.0, 9.6, 3.9), (ox + 0.6, oy, 1.95), MAT["clear"], bevel=1.5)
-    out = []
-    for key, mat in (("D", led_mat), ("S", MAT["gray"])):
-        y = oy + holes[key]
-        start = Vector((ox + 3.6, y, z0 + 1.1))
-        out.append((start, mat))
-    gate_path_end.append(Vector((ox + 3.6, oy + holes["G"], z0 + 1.1)))
-    return out
+    top = KNOB_BOARD_T
+    box(f"{name}-board", (22.0, 16.0, top), (ox, oy, top / 2), MAT["pcb"], bevel=0.3)
+    for x, y in ((6.0, -6.2), (8.54, -6.2), (6.0, 6.2), (8.54, 6.2), (-9.0, 6.4), (-9.0, -6.4), (-9.0, 3.86)):
+        plated(ox + x, oy + y, top)
+    px = ox - 4.0
+    base = top + 3.0
+    for key, y in KNOB_PINS.items():
+        plated(px, oy + y, top, radius=1.15)
+        if key == "wiper":
+            box(f"{name}-stub", (0.35, 0.9, 1.3), (px, oy + y, base - 0.65), MAT["tin"])
+            blob((px, oy + y, top + 0.1), 0.95)
+        else:
+            box(f"{name}-pin", (0.35, 0.9, 3.4), (px, oy + y, top + 1.5), MAT["tin"])
+            blob((px, oy + y, top + 0.1), 1.05)
+    box(f"{name}-base", (10.0, 9.8, 1.8), (ox + 0.5, oy, base + 0.9), MAT["black"], bevel=0.2)
+    box(f"{name}-can", (9.6, 9.6, 4.2), (ox + 0.5, oy, base + 3.9), MAT["steel"], bevel=0.35)
+    for side in (-1, 1):
+        box(f"{name}-tab", (2.0, 0.3, 3.4), (ox + 3.5, oy + side * 5.05, top + 1.6), MAT["steel"])
+        blob((ox + 3.5, oy + side * 5.05, top + 0.1), 1.1)
+    shaft_z = base + 6.0
+    cylinder(f"{name}-bushing", 3.7, 0.8, (ox + 0.5, oy, shaft_z + 0.4), MAT["steel"], vertices=48)
+    cylinder(f"{name}-shaft", 3.0, 8.0, (ox + 0.5, oy, shaft_z + 4.8), MAT["steel"], vertices=64)
+    for i in range(36):
+        angle = 2 * math.pi * i / 36
+        ridge = box(
+            f"{name}-knurl",
+            (0.32, 0.32, 5.0),
+            (ox + 0.5 + 3.0 * math.cos(angle), oy + 3.0 * math.sin(angle), shaft_z + 6.2),
+            MAT["steel"],
+        )
+        ridge.rotation_euler = (0, 0, angle + math.pi / 4)
+    box(f"{name}-slot", (6.1, 0.8, 0.9), (ox + 0.5, oy, shaft_z + 8.45), MAT["hole"])
+
+    rx, ry = ox - 7.2, oy + 1.9
+    resistor(f"{name}-r100k", (rx, ry, top + 4.15), (0, 0, 1), PASSTHROUGH)
+    tube(
+        f"{name}-r100k-low",
+        [(rx, ry, top + 1.0), (rx, ry, top + 0.6), (ox - 5.0, oy + 0.5, top + 0.3), (px, oy, top + 0.12)],
+        0.3,
+        MAT["tin"],
+    )
+    tube(
+        f"{name}-r100k-high",
+        [
+            (rx, ry, top + 7.3),
+            (rx + 0.2, ry - 0.3, top + 8.0),
+            (ox - 5.0, oy + 0.6, top + 3.6),
+            (px - 0.3, oy + 0.1, top + 2.3),
+        ],
+        0.3,
+        MAT["tin"],
+    )
+    cap = cylinder(f"{name}-cap", 1.9, 1.6, (ox - 7.8, oy - 3.4, top + 4.0), MAT["capblue"], (1, 0, 0))
+    mod = cap.modifiers.new("bevel", "BEVEL")
+    mod.width, mod.segments = 0.6 * MM, 5
+    for start, mid, end in (
+        ((ox - 7.8, oy - 2.6, top + 2.4), (ox - 6.0, oy - 1.2, top + 0.6), (px, oy - 0.3, top + 0.12)),
+        ((ox - 7.8, oy - 4.2, top + 2.4), (ox - 6.0, oy - 4.8, top + 0.6), (px, oy + KNOB_PINS["gnd"], top + 0.12)),
+    ):
+        tube(f"{name}-cap-lead", [start, mid, end], 0.25, MAT["tin"])
+    wrap = box(f"{name}-kapton", (2.2, 2.2, 1.9), (px - 0.15, oy + 0.05, top + 2.35), MAT["kapton"], bevel=0.45)
+    wrap.rotation_euler = (0, 0, 0.12)
+    return {"hole": Vector((px - 0.2, oy, top + 0.3)), "stub": Vector((px - 0.45, oy - 0.2, top + 2.4))}
+
+
+def sleeved(path, fraction, name, bands):
+    center, direction = along(path, fraction)
+    center = Vector((center.x, center.y, max(center.z, 1.55)))
+    resistor(name, center, direction, bands)
+    sleeve = cylinder(f"{name}-shrink", 1.75, 15.0, center, MAT["shrink"], direction)
+    mod = sleeve.modifiers.new("bevel", "BEVEL")
+    mod.width, mod.segments = 0.8 * MM, 4
+
+
+LINES = (
+    (
+        "drive-brightness",
+        "GPIO5",
+        "brightness",
+        "hole",
+        [(-9.2, 11, 1.2), (-4, 17, 0.5), (12, 22, 0.5), (34, 21, 0.5), (50, 17.2, 0.6), (56, 16.8, 0.8)],
+        DRIVE,
+    ),
+    (
+        "drive-color",
+        "GPIO6",
+        "color",
+        "hole",
+        [(-6.0, 11, 1.2), (2, 14, 0.5), (18, 12, 0.5), (30, 2, 1.4), (42, -12, 0.6), (52, -17.2, 0.6)],
+        DRIVE,
+    ),
+    (
+        "read-brightness",
+        "GPIO0",
+        "brightness",
+        "stub",
+        [(9.2, -11, 1.0), (16, -13, 0.5), (26, -6, 0.5), (36, 8, 0.8), (48, 14, 1.6), (54, 15.0, 2.8)],
+        READ,
+    ),
+    (
+        "read-color",
+        "GPIO1",
+        "color",
+        "stub",
+        [(6.0, -11, 1.0), (12, -17, 0.5), (30, -22, 0.5), (46, -20.5, 0.8), (54, -19.0, 2.8)],
+        READ,
+    ),
+)
 
 
 def scene_parts():
     c3_supermini()
-    pullups()
+    pulldowns()
     top = BOARD_T + 0.35
     sx, sy = PAD["5V"]
     wire(
@@ -272,9 +372,9 @@ def scene_parts():
         [
             (sx, sy, top),
             (sx - 0.6, sy - 3.5, 1.4),
-            (sx - 3, sy - 9, 0.82),
-            (sx - 14, sy - 14, 0.82),
-            (sx - 30, sy - 14, 0.82),
+            (sx - 3, sy - 7, 0.82),
+            (sx - 12, sy - 9, 0.82),
+            (sx - 30, sy - 7, 0.82),
         ],
         0.8,
         MAT["red"],
@@ -287,50 +387,27 @@ def scene_parts():
         [
             (gx, gy, top),
             (gx + 0.2, gy - 3.5, 1.4),
-            (gx + 1, gy - 11, 0.82),
-            (gx - 10, gy - 19, 0.82),
-            (gx - 30, gy - 21, 0.82),
+            (gx + 1, gy - 9, 0.82),
+            (gx - 10, gy - 13, 0.82),
+            (gx - 32, gy - 12, 0.82),
         ],
         0.8,
         MAT["yellow"],
         0.32,
     )
-    blob((gx, gy, top - 0.1), 1.05)
 
-    lumps = {"a": (64.0, 17.0), "b": (61.0, -9.0)}
-    ends = {}
-    exits = {}
-    for key, led in (("a", MAT["white"]), ("b", MAT["jacket"])):
-        hole = []
-        exits[key] = lump(f"lump-{key}", lumps[key], led, hole)
-        ends[key] = hole[0]
-
-    for key, pad, route in (
-        ("a", "GPIO5", [(-10, 16, 0.5), (2, 26, 0.5), (22, 28, 0.5), (42, 22, 0.5)]),
-        ("b", "GPIO6", [(-6, 15, 0.5), (10, 16, 0.5), (28, 4, 0.5), (44, -6.5, 0.5)]),
-    ):
+    knobs = {"brightness": knob("brightness", (KNOB_X, 15.0)), "color": knob("color", (KNOB_X, -17.0))}
+    for name, pad, target, joint, route, bands in LINES:
         px, py = PAD[pad]
-        lx, ly = lumps[key]
-        hole = ends[key]
-        control = [(px, py, BOARD_T + 0.35), (px - 0.3, py + 3.5, 1.2), *route, (lx - 8.5, ly + 2.54, 1.5), hole]
-        path = wire(f"gate-{key}", control, 0.27, MAT["teal"], 0.13, tip=False)
+        end = knobs[target][joint]
+        side = 1 if py > 0 else -1
+        approach = end + Vector((-3.5, -1.0 if joint == "stub" else 0.5, 0.4 if joint == "stub" else 0.9))
+        route = [(x if x < 10 else 10 + (x - 10) * SQUEEZE, y, z) for x, y, z in route]
+        control = [(px, py, BOARD_T + 0.35), (px, py + side * 2.5, 1.3), *route, approach, end]
+        mat = MAT["orange"] if bands is DRIVE else MAT["teal"]
+        path = wire(name, control, 0.27, mat, 0.13, tip=False)
         blob((px, py, BOARD_T + 0.25), 0.9)
-        center, direction = along(path, 0.42)
-        center = Vector((center.x, center.y, 1.55))
-        resistor(f"r100-{key}", center, direction, ("brown", "black", "brown", "gold"))
-        sleeve = cylinder(f"r100-{key}-shrink", 1.75, 15.0, center, MAT["shrink"], direction)
-        mod = sleeve.modifiers.new("bevel", "BEVEL")
-        mod.width, mod.segments = 0.8 * MM, 4
-
-    for key, routes in (
-        ("a", [[(80, 18, 0.82), (94, 22, 0.82), (110, 22, 0.82)], [(80, 15, 0.82), (92, 11, 0.82), (106, 10, 0.82)]]),
-        (
-            "b",
-            [[(77, -9, 0.82), (92, -4, 0.82), (106, -2, 0.82)], [(77, -12, 0.82), (90, -18, 0.82), (103, -21, 0.82)]],
-        ),
-    ):
-        for (start, mat), route in zip(exits[key], routes):
-            wire(f"out-{key}", [start, start + Vector((3, 0, -0.2)), *route], 0.8, mat, 0.32)
+        sleeved(path, 0.3, f"{name}-r", bands)
 
 
 def area(center, location, size, energy):
@@ -386,7 +463,7 @@ links.new(scale.outputs["Result"], ramp.inputs["Fac"])
 links.new(ramp.outputs["Color"], nodes["Background"].inputs["Color"])
 nodes["Background"].inputs["Strength"].default_value = 0.55
 
-CENTER = Vector((0.042, 0.0, 0.004))
+CENTER = Vector((0.028, 0.0, 0.004))
 area(CENTER, (-0.32, -0.24, 0.42), 0.32, 3.2)
 area(CENTER, (0.36, -0.26, 0.3), 0.22, 2.4)
 area(CENTER, (0.04, 0.4, 0.32), 0.38, 2.2)
