@@ -120,9 +120,9 @@ The knobs' traces run on the glued front of the main board, which is why the har
 
 1. Flash the ESP32-C3 SuperMini with the [browser installer](https://clintval.github.io/esphome-raleno-light/) and add it to Home Assistant.
 2. With the rocker off, desolder one knob's three pins and two mounting tabs with wick or a solder sucker, and lift it out.
-3. Clip the knob's middle pin short. Solder a thin read wire and one lead of a 100 kΩ resistor to the stub, and cover the joint in Kapton.
-4. Refit the knob a few millimeters high and solder only its outer pins and mounting tabs. Feed the 100 kΩ's other lead into the empty middle hole.
-5. On the back, solder the 100 kΩ lead, a thin drive wire and a 1 µF capacitor into the middle hole, with the capacitor's other lead on the knob's right (ground) pin.
+3. Clip the knob's middle pin short. Solder a thin read wire to the stub and cover the joint in Kapton.
+4. Refit the knob a few millimeters high and solder only its outer pins and mounting tabs. Run the read wire around the board's edge to the back.
+5. On the back, solder a thin drive wire, a 100 kΩ resistor and a 1 µF capacitor into the empty middle hole. Splice the resistor's other lead to the read wire under heat shrink, and solder the capacitor's other lead to the knob's right (ground) pin.
 6. Repeat for the other knob.
 7. At the ESP, solder a 100 kΩ resistor from `GPIO0` to `GND` and another from `GPIO1` to `GND`. Join the brightness read wire to `GPIO0` and the color read wire to `GPIO1`, each through 20 kΩ. Join the brightness drive wire to `GPIO5` and the color drive wire to `GPIO6`, each through 1 kΩ. Cover the inline resistors in heat shrink.
 8. Power the ESP from the rocker's black lug to `5V` through a 1N5819 diode, band toward the ESP, and the yellow wire's ground pad to `GND`. Never use the `+V` pad.

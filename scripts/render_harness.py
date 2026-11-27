@@ -28,6 +28,7 @@ PIN_X = [-8.89 + i * PITCH for i in range(8)]
 PAD = {"5V": (PIN_X[0], -ROW), "GND": (PIN_X[1], -ROW), "GPIO1": (PIN_X[6], -ROW), "GPIO0": (PIN_X[7], -ROW)}
 PAD |= {"GPIO5": (PIN_X[0], ROW), "GPIO6": (PIN_X[1], ROW)}
 KNOB_BOARD_T = 1.6
+KNOB_LIFT = 17.85
 KNOB_X = 54.0
 SQUEEZE = 0.78
 KNOB_PINS = {"ref": 5.0, "wiper": 0.0, "gnd": -5.0}
@@ -83,6 +84,9 @@ MAT = {
     "clear": material("clear", (1.0, 1.0, 1.0), roughness=0.02, transmission=1.0, ior=1.06, coat=0.4),
     "kapton": material("kapton", (1.0, 0.62, 0.05), roughness=0.18, transmission=0.35, ior=1.5, coat=0.5),
     "capblue": material("capblue", (0.03, 0.13, 0.5), roughness=0.35, coat=0.4),
+    "satin": material("satin", (0.8, 0.81, 0.82), 1.0, 0.36),
+    "contact": material("contact", (1.0, 0.76, 0.33), 1.0, 0.22),
+    "band": material("band", (0.62, 0.63, 0.66), 0.2, 0.45),
     "shrink": material("shrink", (0.96, 0.9, 0.78), roughness=0.14, transmission=1.0, ior=1.4),
 }
 
@@ -176,7 +180,7 @@ def along(points, fraction):
 
 
 def wire(name, control, radius, mat, conductor, tip=True):
-    path = smooth(control)
+    path = [Vector((p.x, p.y, max(p.z, radius + 0.05))) for p in smooth(control)]
     tube(name, path, radius, mat)
     if tip:
         end, direction = path[-1], (path[-1] - path[-2]).normalized()
@@ -201,19 +205,16 @@ def c3_supermini():
             cylinder("pad", 0.85, 0.06, (x, y, BOARD_T + 0.03), MAT["tin"], vertices=24)
             cylinder("hole", 0.42, 0.08, (x, y, BOARD_T + 0.035), MAT["hole"], vertices=20)
             box("castellation", (1.5, 0.9, BOARD_T + 0.04), (x, math.copysign(8.75, y), BOARD_T / 2), MAT["tin"])
-    usb = box("usb-c", (7.35, 8.94, 3.2), (-11.25 + 7.35 / 2 - 1.4, 0, BOARD_T + 1.6), MAT["steel"], bevel=1.2)
-    usb.modifiers["bevel"].limit_method = "ANGLE"
-    box("usb-mouth", (0.3, 7.6, 1.9), (-11.25 - 1.4 - 0.05, 0, BOARD_T + 1.6), MAT["hole"], bevel=0.6)
-    box("usb-tongue", (0.35, 5.6, 0.6), (-11.25 - 1.4 + 0.05, 0, BOARD_T + 1.6), MAT["chip"])
+    usb_c()
     box("esp32-c3", (5.0, 5.0, 0.85), (1.2, 0.4, BOARD_T + 0.43), MAT["chip"], bevel=0.12)
     box("antenna", (2.1, 6.0, 1.15), (9.6, 0.0, BOARD_T + 0.58), MAT["ceramic"], bevel=0.15)
     box("crystal", (2.0, 1.6, 0.55), (5.3, -3.2, BOARD_T + 0.28), MAT["steel"], bevel=0.12)
     box("ldo", (2.9, 1.6, 1.1), (-2.6, -4.2, BOARD_T + 0.55), MAT["chip"], bevel=0.1)
-    for i, (x, y) in enumerate(((-3.4, 4.2), (-0.6, 4.6))):
+    for i, (x, y) in enumerate(((-2.9, 4.2), (-0.1, 4.6))):
         box(f"button{i}", (3.0, 2.0, 1.0), (x, y, BOARD_T + 0.5), MAT["steel"], bevel=0.1)
         box(f"button{i}-cap", (1.5, 0.9, 0.5), (x, y, BOARD_T + 1.15), MAT["button"], bevel=0.15)
     for i, (x, y, rot) in enumerate(
-        ((5.2, 3.3, 0), (6.0, -0.6, 1.57), (4.0, 5.6, 0), (-5.0, 0.0, 1.57), (2.6, -4.6, 0))
+        ((5.2, 3.3, 0), (6.0, -0.6, 1.57), (4.0, 5.6, 0), (-3.9, 0.0, 1.57), (2.6, -4.6, 0))
     ):
         part = box(f"passive{i}", (1.6, 0.8, 0.45), (x, y, BOARD_T + 0.23), MAT["cap" if i % 2 else "black"])
         part.rotation_euler = (0, 0, rot)
@@ -252,74 +253,188 @@ def plated(x, y, z, radius=1.1, hole=0.5):
 
 def knob(name, origin):
     ox, oy = origin
-    top = KNOB_BOARD_T
-    box(f"{name}-board", (22.0, 16.0, top), (ox, oy, top / 2), MAT["pcb"], bevel=0.3)
+    under, back = KNOB_LIFT, KNOB_LIFT + KNOB_BOARD_T
+    box(f"{name}-board", (22.0, 16.0, KNOB_BOARD_T), (ox, oy, under + KNOB_BOARD_T / 2), MAT["pcb"], bevel=0.3)
     for x, y in ((6.0, -6.2), (8.54, -6.2), (6.0, 6.2), (8.54, 6.2), (-9.0, 6.4), (-9.0, -6.4), (-9.0, 3.86)):
-        plated(ox + x, oy + y, top)
+        plated(ox + x, oy + y, back)
     px = ox - 4.0
-    base = top + 3.0
+    base = under - 3.0
     for key, y in KNOB_PINS.items():
-        plated(px, oy + y, top, radius=1.15)
+        plated(px, oy + y, back, radius=1.15)
         if key == "wiper":
-            box(f"{name}-stub", (0.35, 0.9, 1.3), (px, oy + y, base - 0.65), MAT["tin"])
-            blob((px, oy + y, top + 0.1), 0.95)
+            box(f"{name}-stub", (0.35, 0.9, 1.3), (px, oy + y, base + 0.65), MAT["tin"])
+            blob((px, oy + y, back + 0.1), 0.95)
         else:
-            box(f"{name}-pin", (0.35, 0.9, 3.4), (px, oy + y, top + 1.5), MAT["tin"])
-            blob((px, oy + y, top + 0.1), 1.05)
-    box(f"{name}-base", (10.0, 9.8, 1.8), (ox + 0.5, oy, base + 0.9), MAT["black"], bevel=0.2)
-    box(f"{name}-can", (9.6, 9.6, 4.2), (ox + 0.5, oy, base + 3.9), MAT["steel"], bevel=0.35)
+            box(f"{name}-pin", (0.35, 0.9, back + 0.8 - base), (px, oy + y, (base + back + 0.8) / 2), MAT["tin"])
+            blob((px, oy + y, back + 0.1), 1.05)
+    box(f"{name}-base", (10.0, 9.8, 1.8), (ox + 0.5, oy, base - 0.9), MAT["black"], bevel=0.2)
+    box(f"{name}-can", (9.6, 9.6, 4.2), (ox + 0.5, oy, base - 3.9), MAT["steel"], bevel=0.35)
     for side in (-1, 1):
-        box(f"{name}-tab", (2.0, 0.3, 3.4), (ox + 3.5, oy + side * 5.05, top + 1.6), MAT["steel"])
-        blob((ox + 3.5, oy + side * 5.05, top + 0.1), 1.1)
-    shaft_z = base + 6.0
-    cylinder(f"{name}-bushing", 3.7, 0.8, (ox + 0.5, oy, shaft_z + 0.4), MAT["steel"], vertices=48)
-    cylinder(f"{name}-shaft", 3.0, 8.0, (ox + 0.5, oy, shaft_z + 4.8), MAT["steel"], vertices=64)
+        tab_low = base - 4.0
+        box(
+            f"{name}-tab",
+            (2.0, 0.3, back + 0.6 - tab_low),
+            (ox + 3.5, oy + side * 5.05, (tab_low + back + 0.6) / 2),
+            MAT["steel"],
+        )
+        blob((ox + 3.5, oy + side * 5.05, back + 0.1), 1.1)
+    shaft_top = base - 6.0
+    cylinder(f"{name}-bushing", 3.7, 0.8, (ox + 0.5, oy, shaft_top - 0.4), MAT["steel"], vertices=48)
+    cylinder(f"{name}-shaft", 3.0, 8.0, (ox + 0.5, oy, shaft_top - 4.8), MAT["steel"], vertices=64)
     for i in range(36):
         angle = 2 * math.pi * i / 36
         ridge = box(
             f"{name}-knurl",
             (0.32, 0.32, 5.0),
-            (ox + 0.5 + 3.0 * math.cos(angle), oy + 3.0 * math.sin(angle), shaft_z + 6.2),
+            (ox + 0.5 + 3.0 * math.cos(angle), oy + 3.0 * math.sin(angle), shaft_top - 6.2),
             MAT["steel"],
         )
         ridge.rotation_euler = (0, 0, angle + math.pi / 4)
-    box(f"{name}-slot", (6.1, 0.8, 0.9), (ox + 0.5, oy, shaft_z + 8.45), MAT["hole"])
+    box(f"{name}-slot", (6.1, 0.8, 0.9), (ox + 0.5, oy, shaft_top - 8.35), MAT["hole"])
 
-    rx, ry = ox - 7.2, oy + 1.9
-    resistor(f"{name}-r100k", (rx, ry, top + 4.15), (0, 0, 1), PASSTHROUGH)
-    tube(
-        f"{name}-r100k-low",
-        [(rx, ry, top + 1.0), (rx, ry, top + 0.6), (ox - 5.0, oy + 0.5, top + 0.3), (px, oy, top + 0.12)],
-        0.3,
-        MAT["tin"],
-    )
-    tube(
-        f"{name}-r100k-high",
+    wrap = box(f"{name}-kapton", (2.2, 2.2, 1.9), (px - 0.2, oy, base + 1.0), MAT["kapton"], bevel=0.45)
+    wrap.rotation_euler = (0, 0, 0.12)
+
+    rx = px - 2.5
+    resistor(f"{name}-r100k", (rx, oy + 3.45, back + 1.15), (0, 1, 0), PASSTHROUGH)
+    for points in (
         [
-            (rx, ry, top + 7.3),
-            (rx + 0.2, ry - 0.3, top + 8.0),
-            (ox - 5.0, oy + 0.6, top + 3.6),
-            (px - 0.3, oy + 0.1, top + 2.3),
+            (px, oy + 0.15, back + 0.12),
+            (px - 1.3, oy - 0.2, back + 0.7),
+            (rx, oy - 0.4, back + 1.15),
+            (rx, oy + 0.3, back + 1.15),
         ],
-        0.3,
-        MAT["tin"],
-    )
-    cap = cylinder(f"{name}-cap", 1.9, 1.6, (ox - 7.8, oy - 3.4, top + 4.0), MAT["capblue"], (1, 0, 0))
+        [(rx, oy + 6.6, back + 1.15), (rx, oy + 7.0, back + 0.9), (rx - 2.1, oy + 7.05, back + 0.75)],
+    ):
+        tube(f"{name}-r100k-lead", points, 0.3, MAT["tin"])
+    splice = cylinder(f"{name}-splice", 0.95, 5.0, (rx - 1.3, oy + 7.2, back + 0.97), MAT["shrink"], (1, 0, 0))
+    mod = splice.modifiers.new("bevel", "BEVEL")
+    mod.width, mod.segments = 0.4 * MM, 4
+
+    cx, cy = px - 3.3, oy - 3.1
+    cap = cylinder(f"{name}-cap", 1.9, 1.6, (cx, cy, back + 1.0), MAT["capblue"])
     mod = cap.modifiers.new("bevel", "BEVEL")
     mod.width, mod.segments = 0.6 * MM, 5
-    for start, mid, end in (
-        ((ox - 7.8, oy - 2.6, top + 2.4), (ox - 6.0, oy - 1.2, top + 0.6), (px, oy - 0.3, top + 0.12)),
-        ((ox - 7.8, oy - 4.2, top + 2.4), (ox - 6.0, oy - 4.8, top + 0.6), (px, oy + KNOB_PINS["gnd"], top + 0.12)),
+    for points in (
+        [(cx + 1.2, cy + 1.3, back + 0.7), (px - 0.8, oy - 0.7, back + 0.45), (px, oy - 0.25, back + 0.15)],
+        [(cx + 1.3, cy - 1.2, back + 0.7), (px - 0.9, oy - 4.6, back + 0.65), (px - 0.2, oy - 5.0, back + 0.7)],
     ):
-        tube(f"{name}-cap-lead", [start, mid, end], 0.25, MAT["tin"])
-    wrap = box(f"{name}-kapton", (2.2, 2.2, 1.9), (px - 0.15, oy + 0.05, top + 2.35), MAT["kapton"], bevel=0.45)
-    wrap.rotation_euler = (0, 0, 0.12)
-    return {"hole": Vector((px - 0.2, oy, top + 0.3)), "stub": Vector((px - 0.45, oy - 0.2, top + 2.4))}
+        tube(f"{name}-cap-lead", points, 0.25, MAT["tin"])
+
+    edge = ox - 11.0
+    drive = [
+        (edge - 2.5, oy + 0.3, back - 6.0),
+        (edge - 1.4, oy + 0.2, back + 1.6),
+        (edge + 0.5, oy + 0.1, back + 2.9),
+        (rx, oy, back + 3.3),
+        (px - 0.9, oy, back + 1.4),
+        (px - 0.15, oy, back + 0.25),
+    ]
+    read = [
+        (edge - 2.5, oy + 7.35, back - 6.0),
+        (edge - 1.4, oy + 7.35, back + 0.4),
+        (edge - 0.6, oy + 7.35, back + 0.9),
+        (edge + 0.8, oy + 7.35, back + 0.75),
+        (px - 1.2, oy + 7.35, back + 0.75),
+        (px - 0.9, oy + 9.1, back + 0.55),
+        (px - 0.9, oy + 9.45, under + 0.8),
+        (px - 0.9, oy + 9.2, under - 0.9),
+        (px - 0.9, oy + 7.0, under - 1.4),
+        (px - 0.9, oy + 1.5, under - 1.6),
+        (px - 0.35, oy, base + 1.0),
+    ]
+    return {"drive": [Vector(p) for p in drive], "read": [Vector(p) for p in read]}
+
+
+def stadium(width, height, segments=14):
+    radius, offset = height / 2, width / 2 - height / 2
+    points = []
+    for side, start in ((1, -math.pi / 2), (-1, math.pi / 2)):
+        for i in range(segments + 1):
+            angle = start + math.pi * i / segments
+            points.append((side * offset + radius * math.cos(angle), radius * math.sin(angle)))
+    return points
+
+
+def usb_c():
+    width, height, depth, wall = 8.94, 3.26, 7.35, 0.25
+    front = -11.25 - 1.0
+    zc = BOARD_T + height / 2 + 0.02
+    outer, inner = stadium(width, height), stadium(width - 2 * wall, height - 2 * wall)
+    n = len(outer)
+    verts = [(front, y, z) for y, z in outer] + [(front + depth, y, z) for y, z in outer]
+    verts += [(front, y, z) for y, z in inner] + [(front + 5.0, y, z) for y, z in inner]
+    verts = [(x * MM, y * MM, (z + zc) * MM) for x, y, z in verts]
+    faces, dark = [], []
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append((i, j, n + j, n + i))
+        faces.append((2 * n + j, 2 * n + i, i, j))
+        faces.append((2 * n + i, 2 * n + j, 3 * n + j, 3 * n + i))
+    faces.append(tuple(range(2 * n - 1, n - 1, -1)))
+    dark.append(len(faces))
+    faces.append(tuple(range(3 * n, 4 * n)))
+    mesh = bpy.data.meshes.new("usb-c")
+    mesh.from_pydata(verts, [], faces)
+    mesh.materials.append(MAT["satin"])
+    mesh.materials.append(MAT["hole"])
+    for index in dark:
+        mesh.polygons[index].material_index = 1
+    for poly in mesh.polygons:
+        poly.use_smooth = True
+    mesh.validate()
+    shell = link(bpy.data.objects.new("usb-c", mesh))
+    mod = shell.modifiers.new("bevel", "BEVEL")
+    mod.width, mod.segments, mod.limit_method, mod.harden_normals = 0.1 * MM, 3, "ANGLE", True
+    box("usb-tongue", (4.4, 6.0, 0.7), (front + 0.6 + 2.2, 0, zc), MAT["chip"], bevel=0.12)
+    for i in range(12):
+        y = -2.475 + i * 0.45
+        for side in (-1, 1):
+            box("usb-contact", (2.2, 0.22, 0.04), (front + 1.9, y, zc + side * 0.37), MAT["contact"])
+    for x in (front + 1.8, front + 5.6):
+        for side in (-1, 1):
+            y = side * (width / 2 + 0.15)
+            box("usb-tab", (1.0, 0.3, 1.9), (x, y, BOARD_T + 0.75), MAT["satin"])
+            blob((x, y, BOARD_T + 0.08), 0.75)
+
+
+def position(points, distance):
+    for a, b in itertools.pairwise(points):
+        length = (b - a).length
+        if distance <= length:
+            return a + (b - a) * (distance / length)
+        distance -= length
+    return points[-1]
+
+
+def power_with_diode(control, fraction):
+    path = [Vector((p.x, p.y, max(p.z, 0.85))) for p in smooth([Vector(p) for p in control])]
+    lengths = [0.0]
+    for a, b in itertools.pairwise(path):
+        lengths.append(lengths[-1] + (b - a).length)
+    center_at = lengths[-1] * fraction
+    center, direction = along(path, fraction)
+    low, high = center_at - 6.5, center_at + 6.5
+    before = [p for p, s in zip(path, lengths) if s < low] + [position(path, low)]
+    after = [position(path, high)] + [p for p, s in zip(path, lengths) if s > high]
+    tube("power-in", before, 0.8, MAT["red"])
+    tube("power-out", after, 0.8, MAT["red"])
+    end, tail = after[-1], (after[-1] - after[-2]).normalized()
+    tube("power-tip", [end, end + tail * 4.5], 0.32, MAT["tin"])
+    tube("diode-lead", [before[-1], center - direction * 2.6], 0.32, MAT["tin"])
+    tube("diode-lead", [center + direction * 2.6, after[0]], 0.32, MAT["tin"])
+    body = cylinder("1n5819", 1.35, 5.2, center, MAT["black"], direction)
+    mod = body.modifiers.new("bevel", "BEVEL")
+    mod.width, mod.segments = 0.5 * MM, 4
+    cylinder("1n5819-band", 1.38, 1.0, center - direction * 1.75, MAT["band"], direction)
+    sleeve = cylinder("1n5819-shrink", 2.0, 15.0, center, MAT["shrink"], direction)
+    mod = sleeve.modifiers.new("bevel", "BEVEL")
+    mod.width, mod.segments = 0.8 * MM, 4
 
 
 def sleeved(path, fraction, name, bands):
     center, direction = along(path, fraction)
-    center = Vector((center.x, center.y, max(center.z, 1.55)))
+    center = Vector((center.x, center.y, max(center.z, 1.8)))
     resistor(name, center, direction, bands)
     sleeve = cylinder(f"{name}-shrink", 1.75, 15.0, center, MAT["shrink"], direction)
     mod = sleeve.modifiers.new("bevel", "BEVEL")
@@ -367,18 +482,16 @@ def scene_parts():
     pulldowns()
     top = BOARD_T + 0.35
     sx, sy = PAD["5V"]
-    wire(
-        "power",
+    power_with_diode(
         [
             (sx, sy, top),
-            (sx - 0.6, sy - 3.5, 1.4),
-            (sx - 3, sy - 7, 0.82),
-            (sx - 12, sy - 9, 0.82),
-            (sx - 30, sy - 7, 0.82),
+            (sx - 0.6, sy - 3.8, 2.4),
+            (sx - 3, sy - 7.5, 1.6),
+            (sx - 9, sy - 9.0, 2.05),
+            (sx - 21, sy - 9.2, 2.05),
+            (sx - 36, sy - 7.5, 0.82),
         ],
-        0.8,
-        MAT["red"],
-        0.32,
+        0.5,
     )
     blob((sx, sy, top - 0.1), 1.05)
     gx, gy = PAD["GND"]
@@ -386,7 +499,7 @@ def scene_parts():
         "ground",
         [
             (gx, gy, top),
-            (gx + 0.2, gy - 3.5, 1.4),
+            (gx + 0.2, gy - 3.5, 2.0),
             (gx + 1, gy - 9, 0.82),
             (gx - 10, gy - 13, 0.82),
             (gx - 32, gy - 12, 0.82),
@@ -399,11 +512,11 @@ def scene_parts():
     knobs = {"brightness": knob("brightness", (KNOB_X, 15.0)), "color": knob("color", (KNOB_X, -17.0))}
     for name, pad, target, joint, route, bands in LINES:
         px, py = PAD[pad]
-        end = knobs[target][joint]
         side = 1 if py > 0 else -1
-        approach = end + Vector((-3.5, -1.0 if joint == "stub" else 0.5, 0.4 if joint == "stub" else 0.9))
         route = [(x if x < 10 else 10 + (x - 10) * SQUEEZE, y, z) for x, y, z in route]
-        control = [(px, py, BOARD_T + 0.35), (px, py + side * 2.5, 1.3), *route, approach, end]
+        route = [point for point in route if point[0] < 36]
+        approach = knobs[target]["drive" if bands is DRIVE else "read"]
+        control = [(px, py, BOARD_T + 0.35), (px, py + side * 2.5, 1.3), *route, *approach]
         mat = MAT["orange"] if bands is DRIVE else MAT["teal"]
         path = wire(name, control, 0.27, mat, 0.13, tip=False)
         blob((px, py, BOARD_T + 0.25), 0.9)

@@ -6,7 +6,7 @@ Run with: python scripts/make_wiring.py docs/wiring.svg
 import sys
 from pathlib import Path
 
-WIDTH, HEIGHT = 1180, 840
+WIDTH, HEIGHT = 1180, 860
 POWER, READ, DRIVE, GROUND = "#d62828", "#1f9e89", "#e07b00", "#264b8c"
 BANDS = {
     "1k": ["#7b4a12", "#000000", "#d62828"],
@@ -146,7 +146,7 @@ def knob():
     for x, bottom in ((270, 742), (430, 742)):
         wire([(x, 646), (x, bottom)], "#9a9a9a", 5)
     wire([(350, 646), (350, 664)], "#9a9a9a", 5)
-    rect(341, 656, 18, 14, "#e0a800", "#a87a00", radius=2, stroke_width=1, opacity=0.75)
+    rect(341, 656, 18, 14, "#e0a830", "#a87a00", radius=2, stroke_width=1, opacity=0.75)
 
     rect(180, 712, 340, 16, "#1d1d1d", "#000000", radius=2)
     for x in (270, 350, 430):
@@ -157,32 +157,37 @@ def knob():
         wire([(x, 646), (x, 742)], "#9a9a9a", 5)
         parts.append(f'<path d="M {x - 11} 732 L {x + 11} 732 L {x} 746 Z" fill="#d7d7d7" stroke="#888888"/>')
 
-    resistor((350, 664), (350, 712), "100k")
-    wire([(350, 732), (350, 770)], "#8a8a8a", 2.5)
-    joint(350, 770)
-    capacitor((350, 770), (430, 770))
-    wire([(430, 770), (430, 746)], "#8a8a8a", 2.5)
-    wire([(350, 770), (350, 800), (110, 800)], DRIVE, 2.5)
-    text(104, 797, "drive wire", 13, anchor="end", weight="bold")
-    text(104, 812, "from the 1k", 11, anchor="end", fill="#666666")
-    wire([(350, 664), (300, 664), (300, 676), (110, 676)], READ, 2.5)
+    wire([(350, 732), (350, 800)], "#8a8a8a", 2.5)
+    joint(350, 800)
+    resistor((175, 800), (350, 800), "100k")
+    capacitor((350, 800), (430, 800))
+    wire([(430, 800), (430, 746)], "#8a8a8a", 2.5)
+    wire([(350, 800), (350, 830), (110, 830)], DRIVE, 2.5)
+    text(104, 827, "drive wire", 13, anchor="end", weight="bold")
+    text(104, 842, "from the 1k", 11, anchor="end", fill="#666666")
+    wire([(350, 664), (150, 664), (150, 800), (110, 800)], READ, 2.5)
     joint(350, 664)
-    text(104, 673, "read wire", 13, anchor="end", weight="bold")
-    text(104, 688, "to the 20k", 11, anchor="end", fill="#666666")
-    text(200, 704, "board", 11, anchor="end", fill="#666666")
-    text(262, 760, "REF", 12, anchor="end", weight="bold")
+    joint(150, 800)
+    wire([(150, 800), (175, 800)], "#8a8a8a", 2.5)
+    text(104, 797, "read wire", 13, anchor="end", weight="bold")
+    text(104, 812, "to the 20k", 11, anchor="end", fill="#666666")
+    text(160, 650, "around the board's edge", 11, anchor="start", fill="#666666")
+    text(520, 704, "pot side", 11, anchor="end", fill="#666666")
+    text(520, 746, "back", 11, anchor="end", fill="#666666")
+    text(262, 762, "REF", 12, anchor="end", weight="bold")
     text(440, 760, "GND", 12, anchor="start", weight="bold")
 
 
 def notes():
     lines = (
         ("Desolder the pot and clip its middle pin short.", False),
-        ("Solder the read wire and a 100k lead to the stub,", False),
-        ("then cover the joint in Kapton.", True),
+        ("Solder the read wire to the stub, cover the joint", False),
+        ("in Kapton, and run it around the board's edge.", True),
         ("Refit the pot a few millimeters high and solder", False),
         ("only the outer pins and the two mounting tabs.", True),
-        ("Put the 100k's other lead into the empty middle", False),
-        ("hole, with the drive wire and the 1 µF to GND.", True),
+        ("On the back, solder the drive wire, a 100k and a", False),
+        ("1 µF into the empty middle hole. Splice the 100k", True),
+        ("to the read wire; the 1 µF goes to the GND pin.", True),
         ("If the ESP is booting or stopped, the knob still", False),
         ("reaches the controller through the 100k.", True),
         ("To undo it, jumper the stub back into its hole.", False),
